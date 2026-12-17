@@ -1,0 +1,113 @@
+
+const map = L.map('map').setView([-2.68, 118.89], 9);
+
+// Basemap
+L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+        attribution: '&copy; OpenStreetMap contributors'
+    }
+).addTo(map);
+
+// Memuat batas administrasi Kabupaten Mamuju
+async function loadMamuju() {
+    const info = document.querySelector('.info');
+
+    try {
+        info.innerHTML = '<h3>Memuat batas administrasi Mamuju...</h3>';
+
+        const apiURL =
+        'https://www.geoboundaries.org/api/current/gbOpen/IDN/ADM2/';
+
+        const response = await fetch(apiURL);
+
+        if (!response.ok) {
+            throw new Error('Gagal mengakses data geoBoundaries');
+        }
+
+        const metadata = await response.json();
+
+        const meta = Array.isArray(metadata)
+            ? metadata[0]
+            : metadata;
+
+        const geoResponse = await fetch(meta.gjDownloadURL);
+
+        if (!geoResponse.ok) {
+            throw new Error('Data GeoJSON gagal diunduh');
+        }
+
+        const geojson = await geoResponse.json();
+
+        console.log('Atribut GeoJSON:', geojson.features[0].properties);
+
+        // Mencari nama Kabupaten Mamuju
+        const hasil = geojson.features.filter(feature => {
+
+            const props = feature.properties;
+
+            const nama = Object.values(props)
+                .filter(value => typeof value === 'string')
+                .join(' ')
+                .toLowerCase();
+
+            const cocok = nama.includes('mamuju');
+
+            const bukanMamujuTengah =
+                !nama.includes('mamuju tengah');
+
+            return cocok && bukanMamujuTengah;
+        });
+
+        console.log('Hasil pencarian Mamuju:', hasil);
+
+        if (hasil.length === 0) {
+            throw new Error(
+                'Kabupaten Mamuju tidak ditemukan. Periksa Console.'
+            );
+        }
+
+        // Membuat layer batas administrasi
+        const batasMamuju = L.geoJSON(
+            {
+                type: 'FeatureCollection',
+                features: hasil
+            },
+            {
+                style: {
+                    color: '#ff0000',
+                    weight: 4,
+                    opacity: 1,
+                    fillColor: '#ffff00',
+                    fillOpacity: 0.35
+                },
+
+                onEachFeature: function(feature, layer) {
+                    layer.bindPopup(
+                        '<b>Kabupaten Mamuju</b><br>' +
+                        'Provinsi Sulawesi Barat'
+                    );
+                }
+            }
+        ).addTo(map);
+
+        // Zoom menuju batas wilayah Mamuju
+        map.fitBounds(batasMamuju.getBounds(), {
+            padding: [30, 30]
+        });
+
+        info.innerHTML =
+            '<h3>Peta Administrasi Kabupaten Mamuju</h3>' +
+            '<p>Provinsi Sulawesi Barat</p>' +
+            '<p>Batas wilayah ditampilkan dengan garis merah.</p>';
+
+    } catch (error) {
+        console.error('Kesalahan:', error);
+
+        info.innerHTML =
+            '<h3>Data batas wilayah belum berhasil dimuat</h3>' +
+            '<p>' + error.message + '</p>';
+    }
+}
+
+loadMamuju();
